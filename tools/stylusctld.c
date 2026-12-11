@@ -82,6 +82,9 @@ struct tool_state {
     int phys_rubber;
     int phys_touch;
     int phys_stylus;
+    /* Some tablets report contact with BTN_TOUCH and never send BTN_TOOL_PEN
+       (UGEE S640 does this). The supplied BTN_TOOL_PEN then follows BTN_TOUCH. */
+    int touch_pen;
     /* 5.10 hid-input latches BTN_TOOL_RUBBER until the pen leaves range.
        The Invert usage in the raw report still follows the second button. */
     int invert_known;
@@ -298,6 +301,15 @@ static int keep_event(const struct tool_state *st, const struct input_event *ev)
     return ev->type == EV_SYN && ev->code == SYN_REPORT;
 }
 
+/* The second barrel button is not one fixed code across vendors. hid-generic
+   pens send BTN_STYLUS2, the UGEE S640 sends BTN_MISC, and several clones send
+   BTN_0..BTN_9 (BTN_MISC is the same code as BTN_0). They all mean "the other
+   side button", so the buttons.BTN_TOOL_RUBBER action applies to each of them
+   and no device has to be named here. */
+static int is_barrel_button(unsigned code) {
+    return code == BTN_STYLUS2 || (code >= BTN_MISC && code <= BTN_9);
+}
+
 /* Rubber wins over the pen tool when its action is still the eraser.
    Physical state still tracks BTN_TOOL_PEN. A null profile is phase 1. */
 static int emit_report(struct tool_state *st, const struct input_event *in, int n, struct input_event *out,
@@ -312,7 +324,9 @@ static int emit_report(struct tool_state *st, const struct input_event *in, int 
         else if (in[i].code == BTN_TOOL_RUBBER) rubber = in[i].value;
         else if (in[i].code == BTN_TOUCH) touch = in[i].value;
         else if (in[i].code == BTN_STYLUS) stylus = in[i].value;
+        else if (is_barrel_button(in[i].code)) rubber = in[i].value;
     }
+    if (st->touch_pen) pen = touch;
     int rubber_act = profile ? profile->rubber_action : RUBBER_ERASER;
     int stylus_act = profile ? profile->stylus_action : STYLUS_PASS;
     int eraser_wins = profile ? profile->eraser_wins : 1;
@@ -1943,6 +1957,27 @@ static void test_rubber_arrival_releases_sent_pen(void) {
     expect("rubber key", count_key(out, n, BTN_TOOL_RUBBER, 1), 1);
 }
 
+static void test_touch_supplies_pen(void) {
+    struct tool_state st = {.axes = AXIS_ALL, .touch_pen = 1};
+    struct input_event in[2] = {ev_key(BTN_TOUCH, 1), ev_syn()};
+    struct input_event out[8];
+    int n = emit_report(&st, in, 2, out, 8, NULL);
+    expect("touch supplies pen", count_key(out, n, BTN_TOOL_PEN, 1), 1);
+    struct input_event up[2] = {ev_key(BTN_TOUCH, 0), ev_syn()};
+    n = emit_report(&st, up, 2, out, 8, NULL);
+    expect("touch release clears pen", count_key(out, n, BTN_TOOL_PEN, 0), 1);
+}
+
+static void test_misc_is_barrel(void) {
+    struct tool_state st = {.axes = AXIS_ALL, .phys_pen = 1, .sent_pen = 1};
+    struct input_event in[2] = {ev_key(BTN_MISC, 1), ev_syn()};
+    struct input_event out[8];
+    int n = emit_report(&st, in, 2, out, 8, NULL);
+    expect("misc hides pen", count_key(out, n, BTN_TOOL_PEN, 0), 1);
+    expect("misc shows rubber", count_key(out, n, BTN_TOOL_RUBBER, 1), 1);
+    expect("misc not forwarded", count_key(out, n, BTN_MISC, 1), 0);
+}
+
 static void test_rubber_release_restores_pen(void) {
     struct tool_state st = {.axes = AXIS_ALL, .phys_pen = 1, .phys_rubber = 1, .sent_pen = 0};
     struct input_event in[3] = {ev_key(BTN_TOOL_RUBBER, 0), ev_abs(ABS_TILT_X, -15), ev_syn()};
@@ -2423,6 +2458,8 @@ int main(void) {
     test_pen_down();
     test_rubber_hides_pen_in_same_report();
     test_rubber_arrival_releases_sent_pen();
+    test_touch_supplies_pen();
+    test_misc_is_barrel();
     test_rubber_release_restores_pen();
     test_repeat_pen_is_not_duplicated();
     test_stylus_hold_eraser();
@@ -3573,6 +3610,37 @@ static int already_open(struct pen *pens, int npens, const char *path) {
     return 0;
 }
 
+/* The Acer pen publishes a second evdev with the same ids, no DIRECT, and no
+   strokes. A pointer pen is never this node. A zero id is too common to pair. */
+static int direct_sibling(unsigned vendor, unsigned product, const char *skip) {
+    if (!vendor && !product) return 0;
+    DIR *dir = opendir("/dev/input");
+    if (!dir) return 0;
+    int found = 0;
+    struct dirent *ent;
+    while ((ent = readdir(dir))) {
+        if (!is_event_name(ent->d_name) || strlen(ent->d_name) > 16) continue;
+        char path[32];
+        snprintf(path, sizeof path, "/dev/input/%.*s", 16, ent->d_name);
+        if (skip && strcmp(path, skip) == 0) continue;
+        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        struct input_id id;
+        unsigned long prop[(INPUT_PROP_MAX / (sizeof(long) * 8)) + 1];
+        memset(&id, 0, sizeof id);
+        memset(prop, 0, sizeof prop);
+        int same = ioctl(fd, EVIOCGID, &id) == 0 && ioctl(fd, EVIOCGPROP(sizeof prop), prop) == 0 &&
+                   id.vendor == vendor && id.product == product && bit_is_set(prop, INPUT_PROP_DIRECT);
+        close(fd);
+        if (same) {
+            found = 1;
+            break;
+        }
+    }
+    closedir(dir);
+    return found;
+}
+
 static int hid_bit(const unsigned char *data, int len, int bit) {
     if (bit < 0) return 0;
     int byte = bit / 8;
@@ -3722,15 +3790,24 @@ static void try_add(struct pen *pens, int *npens, const char *path) {
         return;
     }
     int direct = bit_is_set(prop, INPUT_PROP_DIRECT);
+    int pointer = bit_is_set(prop, INPUT_PROP_POINTER);
     int pen_tool = bit_is_set(keybits, BTN_TOOL_PEN);
     int multitouch = bit_is_set(absbits, ABS_MT_SLOT);
+    /* Some brands (UGEE S640) leave INPUT_PROP_POINTER unset on the pen node.
+       A real pen node still has the pen buttons and no mouse keys. */
+    int mouse = bit_is_set(keybits, BTN_MOUSE) || bit_is_set(keybits, BTN_LEFT);
+    int pen_buttons = bit_is_set(keybits, BTN_TOUCH) || bit_is_set(keybits, BTN_TOOL_RUBBER) ||
+                      bit_is_set(keybits, BTN_DIGI);
     int builtin = config_internal(&cfg, source, direct, pen_tool, multitouch, id.bustype, id.vendor, id.product);
     if (builtin) {
         if (!cfg_loaded || !cfg.internal_on) {
             close(fd);
             return;
         }
-    } else if (!bit_is_set(prop, INPUT_PROP_POINTER) || direct) {
+    } else if (direct || multitouch || mouse || !(pointer || pen_buttons)) {
+        close(fd);
+        return;
+    } else if (!pointer && direct_sibling(id.vendor, id.product, path)) {
         close(fd);
         return;
     }
@@ -3771,6 +3848,7 @@ static void try_add(struct pen *pens, int *npens, const char *path) {
     pen->ufd = -1;
     pen->direct = builtin;
     pen->pen_tool = pen_tool;
+    pen->tool.touch_pen = !pen_tool && bit_is_set(keybits, BTN_TOUCH);
     pen->multitouch = multitouch;
     snprintf(pen->source, sizeof pen->source, "%s", source);
     unsigned long swbits[2];
@@ -3835,7 +3913,7 @@ static void scan(struct pen *pens, int *npens) {
 
 static void log_waiting(void) {
     if (cfg_loaded && cfg.has_match) log_msg("waiting for pen %04x:%04x", cfg.vendor, cfg.product);
-    else log_msg("waiting for a pen with INPUT_PROP_POINTER and ABS_PRESSURE");
+    else log_msg("waiting for a pen with ABS_PRESSURE");
 }
 
 static void reload_config(struct pen *pens, int *npens) {
