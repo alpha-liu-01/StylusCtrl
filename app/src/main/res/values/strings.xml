@@ -33,7 +33,7 @@
 
     <string name="pressure_hint">Used after the internal pen is grabbed. Only pressure changes.</string>
     <string name="reset">Reset</string>
-    <string name="pressure_graph">Left to right is how hard you press. Bottom to top is the pressure sent on. The left point is the low deadzone. The right point is the high one.</string>
+    <string name="pressure_graph">Left to right is how hard you press. Bottom to top is the pressure sent on. The end points only move up and down. Pull the left one below the line to take pressure off every press. Whatever falls in a shaded band is sent as 0 or as full pressure, and the pen still touches the whole time. The solid line is what is sent.</string>
 
     <string name="internal_body">The internal pen has its own pressure and buttons. This page turns grabbing on, and sets how the sensor sits on the panel.</string>
     <string name="internal_switch">Grab the internal pen</string>
@@ -103,7 +103,10 @@
     <string name="auto_rotate">Auto quarter turn</string>
     <string name="device_adapted">Matched %1$s, tablet rotation %2$d°.</string>
     <string name="chord_max">A shortcut can contain at most eight keys.</string>
-    <string name="curve_readout">Below %1$.0f%% stays at the start. Above %2$.0f%% pins to the end.</string>
+    <string name="curve_readout_zero">Up to %1$.0f%% sends 0, still touching.</string>
+    <string name="curve_readout_start">The lightest touch sends %1$.0f%%.</string>
+    <string name="curve_readout_full">From %1$.0f%% on sends full pressure.</string>
+    <string name="curve_readout_end">A full press sends %1$.0f%%.</string>
     <string name="unknown_side_key">Unrecognized key on the %1$s side button.</string>
     <string name="unknown_rubber_key">Unrecognized key in the %1$s eraser slot.</string>
     <string name="shortcut_needs_key">The %1$s side-button shortcut needs at least one key.</string>
@@ -122,6 +125,8 @@
     <string name="curve_light">Light</string>
     <string name="curve_heavy">Heavy</string>
     <string name="curve_output">Output</string>
+    <string name="curve_band_low">Sent as 0</string>
+    <string name="curve_band_high">Sent as full</string>
     <string name="tool_pen">Pen</string>
     <string name="tool_eraser">Eraser</string>
     <string name="tool_finger">Finger</string>

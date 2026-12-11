@@ -68,7 +68,7 @@ On the evening of 2026-10-22, the first UI could change mapping and have it take
 The UI was rebuilt in Material 3. Navigation is on the left:
 
 - Mapping: tablet on the left, screen on the right, four corners joined by lines. Presets are stretch to fill, fit and center, left, right, top, and bottom. After dragging a corner, an edge, or the whole region, it becomes two rectangles stretched against each other and is written to `mapping.rect` and `mapping.screen`.
-- Pressure: a cubic curve that can be dragged. The horizontal position of the leftmost point is the low deadzone `deadzone`. The rightmost point is the high deadzone `ceiling`. Above the high end, output sits at the end of the curve.
+- Pressure: a cubic curve that can be dragged. The horizontal position of the leftmost point is the low deadzone `deadzone`. The rightmost point is the high deadzone `ceiling`. Above the high end, output sits at the end of the curve. Replaced on 2026-12-11: the end points are now pinned to the two edges and the curve may leave 0..1. See [pressure-curve.md](pressure-curve.md).
 - Buttons: the first side button and the eraser slot. A shortcut is a row of chips, at most eight.
 - Test: a full-page canvas.
 - Internal: this page stays empty. Only the existing switch remains. When it is on, `sec_e-pen` is grabbed and coordinates still pass through. Area mapping is not added to the internal pen.

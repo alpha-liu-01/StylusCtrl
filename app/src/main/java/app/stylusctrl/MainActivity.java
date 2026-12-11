@@ -541,7 +541,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showFeel(Profile.Feel f) {
-        curve.setPoints(absoluteCurve(f));
+        float[] xy = absoluteCurve(f);
+        curve.setPoints(xy);
+        // Keep the feel equal to what the graph shows, so saving writes what is on screen.
+        if (!sameCurve(f, xy)) storeCurveInto(f, xy);
         showCurveReadout(curve.getPoints());
         MaterialButtonToggleGroup stylus = buttonsPage.findViewById(R.id.stylus_action);
         int stylusId = R.id.stylus_pass;
@@ -795,24 +798,29 @@ public class MainActivity extends AppCompatActivity {
                 .setVisibility("shortcut".equals(feel().rubberAction) ? View.VISIBLE : View.GONE);
     }
 
+    /** The graph's end points sit on x = 0 and x = 1, so deadzone and ceiling stay at 0 and 1. */
     private void storeCurve(float[] xy) {
-        float lo = xy[0];
-        float hi = xy[6];
-        if (hi - lo < 0.02f) hi = Math.min(1f, lo + 0.02f);
-        Profile.Feel f = feel();
-        f.deadzone = lo;
-        f.ceiling = hi;
-        double span = hi - lo;
-        for (int i = 0; i < 4; i++) {
-            f.curve[i * 2] = (xy[i * 2] - lo) / span;
-            f.curve[i * 2 + 1] = xy[i * 2 + 1];
-        }
+        storeCurveInto(feel(), xy);
+    }
+
+    private static void storeCurveInto(Profile.Feel f, float[] xy) {
+        f.deadzone = 0;
+        f.ceiling = 1;
+        for (int i = 0; i < 8; i++) f.curve[i] = xy[i];
     }
 
     private void showCurveReadout(float[] xy) {
-        curveReadout.setText(getString(R.string.curve_readout, xy[0] * 100f, xy[6] * 100f));
+        float[] s = CurveGraph.summary(xy);
+        String low = s[0] > 0.005f
+                ? getString(R.string.curve_readout_zero, s[0] * 100f)
+                : getString(R.string.curve_readout_start, s[2] * 100f);
+        String high = s[1] < 0.995f
+                ? getString(R.string.curve_readout_full, s[1] * 100f)
+                : getString(R.string.curve_readout_end, s[3] * 100f);
+        curveReadout.setText(low + " " + high);
     }
 
+    /** Graph points for a feel. An old deadzone or ceiling is folded into the curve. */
     private float[] absoluteCurve(Profile.Feel p) {
         double lo = p.deadzone;
         double hi = p.ceiling;
@@ -823,7 +831,15 @@ public class MainActivity extends AppCompatActivity {
             xy[i * 2] = (float) (lo + p.curve[i * 2] * span);
             xy[i * 2 + 1] = (float) p.curve[i * 2 + 1];
         }
-        return xy;
+        return CurveGraph.pinEnds(xy);
+    }
+
+    private static boolean sameCurve(Profile.Feel p, float[] xy) {
+        if (p.deadzone != 0 || p.ceiling != 1) return false;
+        for (int i = 0; i < 8; i++) {
+            if (Math.abs(p.curve[i] - xy[i]) > 1e-4) return false;
+        }
+        return true;
     }
 
     private static float[] toFloat(double[] values) {

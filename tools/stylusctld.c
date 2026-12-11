@@ -2105,6 +2105,41 @@ static void test_pressure_curve(void) {
     int high = pressure_out(&p, 3000, 0, 4095);
     expect("curve above line", low > 1000, 1);
     expect("curve rises", high > low, 1);
+
+    /* The app draws the end points on x = 0 and x = 1 and lets y leave 0..1.
+       Output is clamped. See docs/pressure-curve.md. */
+    profile_reset(&p);
+    const char *shifted =
+        "{\"pressure\":{\"curve\":[0,-0.2,0.333333,0.133333,0.666667,0.466667,1,0.8],"
+        "\"deadzone\":0,\"ceiling\":1}}";
+    expect("shifted parse", parse_config(shifted, &p), 0);
+    expect("shifted start clamps", pressure_out(&p, 0, 0, 4095), 0);
+    expect("shifted below crossing", pressure_out(&p, 600, 0, 4095), 0);
+    int half = pressure_out(&p, 2048, 0, 4095);
+    expect("shifted half is 0.3", half >= 1226 && half <= 1232, 1);
+    expect("shifted end", pressure_out(&p, 4095, 0, 4095), 3276);
+    profile_reset(&p);
+    const char *above = "{\"pressure\":{\"curve\":[0,0,0.333333,0.416667,0.666667,0.833333,1,1.25]}}";
+    expect("above parse", parse_config(above, &p), 0);
+    expect("above pins full", pressure_out(&p, 3500, 0, 4095), 4095);
+
+    /* What the old app wrote for the same line: deadzone 0.2, curve rescaled
+       into 0.2..1. Both forms send the same pressure. */
+    struct profile old;
+    memset(&old, 0, sizeof old);
+    profile_reset(&old);
+    const char *legacy =
+        "{\"pressure\":{\"curve\":[0,0,0.333333,0.266667,0.666667,0.533333,1,0.8],"
+        "\"deadzone\":0.2,\"ceiling\":1}}";
+    expect("legacy parse", parse_config(legacy, &old), 0);
+    int same = 1;
+    profile_reset(&p);
+    expect("shifted reparse", parse_config(shifted, &p), 0);
+    for (int raw = 0; raw <= 4095; raw += 91) {
+        int d = pressure_out(&p, raw, 0, 4095) - pressure_out(&old, raw, 0, 4095);
+        if (d < -2 || d > 2) same = 0;
+    }
+    expect("legacy equals shifted", same, 1);
 }
 
 static void test_rotation_roundtrip(void) {

@@ -30,7 +30,7 @@
 
     <string name="pressure_hint">抓取内屏笔之后才用这份。只改压力。</string>
     <string name="reset">复位</string>
-    <string name="pressure_graph">从左到右是手的压力，从下到上是送出的压力。左边的点是低位死区，右边的点是高位死区。</string>
+    <string name="pressure_graph">从左到右是手的压力，从下到上是送出的压力。两端的点只能上下拖。把左端拖到横线以下，每一笔的压力都会减掉一截。落在阴影里的部分按 0 或满压送出，笔一直是按下的。实线是实际送出的压力。</string>
 
     <string name="internal_body">内屏笔的压感和按键单独保存。这里打开抓取，并设置传感器相对屏幕的方向。</string>
     <string name="internal_switch">抓取内屏笔</string>
@@ -94,7 +94,10 @@
     <string name="auto_rotate">自动旋转板面</string>
     <string name="device_adapted">已自动匹配 %1$s，板面旋转 %2$d°</string>
     <string name="chord_max">一组快捷键最多八个</string>
-    <string name="curve_readout">低于 %1$.0f%% 保持起点，高于 %2$.0f%% 顶到终点</string>
+    <string name="curve_readout_zero">%1$.0f%% 以下送 0，笔仍按下</string>
+    <string name="curve_readout_start">最轻一触送 %1$.0f%%</string>
+    <string name="curve_readout_full">%1$.0f%% 起送满压</string>
+    <string name="curve_readout_end">按到底送 %1$.0f%%</string>
     <string name="unknown_side_key">%1$s侧键里有不认识的键</string>
     <string name="unknown_rubber_key">%1$s橡皮位里有不认识的键</string>
     <string name="shortcut_needs_key">%1$s侧键快捷键至少要一个键</string>
@@ -113,6 +116,8 @@
     <string name="curve_light">轻</string>
     <string name="curve_heavy">重</string>
     <string name="curve_output">输出</string>
+    <string name="curve_band_low">按 0 送出</string>
+    <string name="curve_band_high">按满压送出</string>
     <string name="tool_pen">笔</string>
     <string name="tool_eraser">橡皮</string>
     <string name="tool_finger">手指</string>
